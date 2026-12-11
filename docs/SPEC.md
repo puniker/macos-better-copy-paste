@@ -1,0 +1,75 @@
+# Better Copy Paste — Especificación
+
+App nativa para macOS de historial de portapapeles, open source (MIT), personal y pensada para consumir muy pocos recursos.
+
+## Identidad y decisiones cerradas
+- Nombre visible de la app: **Better Copy Paste**. Bundle id: **com.puniker.bettercopypaste** (no cambia con el nombre; tampoco la carpeta de datos ni el plist de preferencias).
+- Repositorio: <https://github.com/puniker/macos-better-copy-paste>. El DMG de cada release se llama `better-copy-paste-X.Y.Z.dmg` y contiene `Better Copy Paste.app`.
+- Proyecto Xcode generado con **XcodeGen** (`project.yml` es la fuente de verdad; el `.xcodeproj` generado también se versiona).
+  - Proyecto: `BetterCopyPaste.xcodeproj` · Target y scheme: `BetterCopyPaste` · Módulo Swift: `BetterCopyPaste`
+  - `PRODUCT_NAME = "Better Copy Paste"` (el .app se llama `Better Copy Paste.app`)
+  - Target de tests: `BetterCopyPasteTests`
+  - Carpeta de código: `BetterCopyPaste/` · Carpeta de tests: `BetterCopyPasteTests/`
+- Swift 5 language mode (compilador Swift 6.2 / Xcode 26 en local; debe compilar también con Xcode 16.x en CI). Mínimo macOS 13. Evitar APIs solo disponibles en macOS 14+ salvo con `#available`.
+- **SQLite directo** (`libsqlite3` del sistema, con FTS5), sin GRDB. Única dependencia externa: `KeyboardShortcuts` (sindresorhus) vía SPM.
+- **Sin App Sandbox**, con Hardened Runtime. Firma ad-hoc ("Sign to Run Locally", `CODE_SIGN_IDENTITY = -`).
+- App de barra de menú: `LSUIElement = true`.
+- UI: `NSStatusItem` + un único `NSPanel` no activante (creado una vez, se oculta/muestra) con SwiftUI dentro (`List`). El clic en el icono de la barra muestra el mismo panel anclado bajo el icono.
+
+## Comandos canónicos
+```bash
+xcodegen generate
+xcodebuild -project BetterCopyPaste.xcodeproj -scheme BetterCopyPaste -configuration Debug \
+  -destination 'platform=macOS' -derivedDataPath build clean build
+xcodebuild -project BetterCopyPaste.xcodeproj -scheme BetterCopyPaste -configuration Debug \
+  -destination 'platform=macOS' -derivedDataPath build test
+# En CI añadir: CODE_SIGNING_ALLOWED=NO (solo para build)
+```
+Criterio de aceptación de cada fase: **0 errores y 0 warnings** en el código de la app (los warnings de paquetes de terceros se reportan aparte).
+
+## Estructura
+```
+BetterCopyPaste/
+  App/       main.swift, AppDelegate.swift, Info.plist, BetterCopyPaste.entitlements, Assets.xcassets
+  Model/     ClipItem.swift, ClipKind.swift, Preferences.swift
+  Storage/   SQLiteDatabase.swift, Schema.swift, ClipStore.swift, ImageStore.swift
+  Monitor/   PasteboardMonitor.swift, PasteboardReader.swift, PrivacyFilter.swift
+  Services/  PasteService.swift, HotkeyService.swift, LoginItemService.swift
+  UI/Panel/     HistoryPanel.swift, PanelController.swift
+  UI/History/   HistoryView.swift, HistoryRow.swift, HistoryViewModel.swift
+  UI/MenuBar/   StatusItemController.swift
+  UI/Settings/  SettingsWindowController.swift, SettingsView.swift, ExclusionsView.swift
+BetterCopyPasteTests/
+.github/workflows/build.yml, .github/ISSUE_TEMPLATE/, .github/PULL_REQUEST_TEMPLATE.md
+README.md, CONTRIBUTING.md, LICENSE, .gitignore
+```
+
+## Funcionalidad
+1. **Captura:** detecta cada copia haciendo polling de `NSPasteboard.general.changeCount` cada 0,5 s con `Timer` y `tolerance` 0,1 s. Lee el contenido solo cuando changeCount cambia. Soporta texto e imágenes.
+2. **Historial:** atajo global (por defecto Option+Cmd+V, configurable) muestra un `NSPanel` junto al cursor con la lista del histórico, lo más reciente arriba. Al elegir un elemento se copia al portapapeles y se cierra el panel. Si hay permiso de Accesibilidad, además pega automáticamente simulando Cmd+V; si no, la app funciona igual y el usuario pega a mano. (La copia hecha por la propia app no debe volver a registrarse como entrada nueva duplicada: usar dedup / ignorar el propio changeCount.)
+3. **Gestión:** desde la lista se puede eliminar un elemento y anclarlo/desanclarlo. Los anclados van arriba, nunca se borran por el límite ni al limpiar.
+4. **Búsqueda:** campo de búsqueda en el panel (SQLite FTS5 para texto).
+5. **Icono de barra de menú:** opción para mostrarlo siempre. Al hacer clic muestra la misma lista. Si el icono está oculto, volver a abrir la app desde Finder (`applicationShouldHandleReopen`) abre los ajustes.
+6. **Ajustes** (ventana propia):
+   - Cambiar el atajo global (`KeyboardShortcuts.Recorder`).
+   - Mantener o no el historial tras reiniciar (si no, se vacía al arrancar; los anclados se conservan solo si la persistencia está activada).
+   - Mostrar siempre el icono en la barra de menú.
+   - Iniciar al arrancar sesión (`SMAppService.mainApp`).
+   - Límite de elementos (por defecto 200) y tamaño máximo de imagen (por defecto 10 MB).
+   - Lista de apps excluidas (por bundle id).
+
+## Privacidad (obligatorio)
+- Ignorar copias con los tipos `org.nspasteboard.ConcealedType`, `org.nspasteboard.TransientType`, `org.nspasteboard.AutoGeneratedType`.
+- Ignorar apps excluidas (bundle id de la app en primer plano al detectar el cambio). Excluidas por defecto: 1Password (`com.1password.1password`, `com.agilebits.onepassword7`) y Acceso a Llaveros (`com.apple.keychainaccess`).
+- Nada sale del equipo: sin red, sin telemetría.
+
+## Rendimiento (obligatorio)
+- Objetivo: < 50 MB de RAM y ~0 % CPU en reposo.
+- Imágenes como archivos en disco (`~/Library/Application Support/com.puniker.bettercopypaste/`), nunca blobs en RAM ni en SQLite. Miniaturas con ImageIO (`CGImageSourceCreateThumbnailAtIndex`) sin decodificar la imagen completa. Hash (dedupe) y escritura en una cola en segundo plano.
+- En memoria solo las entradas visibles (texto truncado y miniaturas); el resto se pagina desde SQLite.
+- Panel creado una vez y se oculta/muestra. `List` o `LazyVStack`.
+- Deduplicación: si lo copiado es igual a un elemento existente, se sube arriba en vez de duplicarlo.
+- Limpieza automática de los más antiguos al superar el límite, salvo anclados.
+
+## Fases
+(0) andamiaje · (1) monitor + modelo + SQLite con texto · (2) icono y lista · (3) atajo global y panel · (4) anclar, borrar y buscar · (5) imágenes · (6) ajustes · (7) filtrado de privacidad · (8) README y documentación.

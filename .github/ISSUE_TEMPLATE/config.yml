@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Reportar una vulnerabilidad de seguridad o privacidad
+    url: https://github.com/puniker/macos-better-copy-paste/security/advisories/new
+    about: Repórtala en privado con GitHub Security Advisories, no en una issue pública. Ver SECURITY.md.
