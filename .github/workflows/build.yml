@@ -63,7 +63,7 @@ jobs:
           fi
 
       - name: Caché de paquetes SPM
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ env.DERIVED_DATA }}/SourcePackages
           key: spm-${{ runner.os }}-${{ hashFiles('**/Package.resolved') }}
