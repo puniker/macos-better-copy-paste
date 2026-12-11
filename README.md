@@ -21,15 +21,26 @@ Historial de portapapeles nativo para macOS: ligero, sin conexión a internet y 
 
 ## Instalación
 
-1. Descarga el `.dmg` de la última versión desde [Releases](https://github.com/puniker/macos-better-copy-paste/releases/latest).
-2. Ábrelo y arrastra **Better Copy Paste** a **Aplicaciones**.
-3. En Terminal, ejecuta este comando (la app no está notarizada por Apple, [ver por qué](#gatekeeper-la-app-no-está-notarizada)):
+Requiere macOS 13 o posterior (Apple silicon e Intel).
+
+1. **Descarga** el `.dmg` de la última versión (p. ej. `better-copy-paste-0.1.0.dmg`) en [Releases](https://github.com/puniker/macos-better-copy-paste/releases/latest).
+2. **Ábrelo y arrastra** **Better Copy Paste** a la carpeta **Aplicaciones**.
+3. **Permite que se abra.** La app no está notarizada por Apple ([ver por qué](#gatekeeper-la-app-no-está-notarizada)), así que, con la app ya en Aplicaciones, ejecuta en Terminal:
    ```bash
    xattr -dr com.apple.quarantine "/Applications/Better Copy Paste.app"
    ```
-4. Abre la app desde Aplicaciones. Vive en la barra de menús, sin icono en el Dock.
+4. **Ábrela** desde Aplicaciones. Aparece un icono en la barra de menús (no en el Dock).
+5. **Activa el pegado automático:** clic derecho en el icono > **Ajustes… > Pegado > Conceder acceso…** y activa **Better Copy Paste** en *Privacidad y seguridad > Accesibilidad*. Sin este permiso la app funciona igual, pero solo copia: pegas tú con ⌘V.
 
-Requiere macOS 13 o posterior (Apple silicon e Intel).
+**Opcional, verificar la descarga** (antes del paso 2): descarga también el `.sha256` de la misma versión en la misma carpeta que el `.dmg` y ejecuta:
+
+```bash
+cd ~/Downloads && shasum -a 256 -c better-copy-paste-*.dmg.sha256
+```
+
+Debe decir `OK`. Si dice `FAILED`, vuelve a descargar el `.dmg`.
+
+**Actualizar:** sal de la app, repite los pasos 1–4 reemplazando la anterior y vuelve a conceder Accesibilidad (quítala de la lista con **−** y añádela de nuevo). El historial y los ajustes se conservan.
 
 ### Gatekeeper: la app no está notarizada
 
@@ -42,9 +53,8 @@ En la [guía de instalación](docs/instalacion.md#gatekeeper-primera-apertura) s
 
 ## Primer uso
 
-Pulsa **⌥⌘V** en cualquier app para ver el historial; **Enter** o un clic pegan el elemento elegido.
-Para que lo pegue sola, concede el permiso de Accesibilidad en **Ajustes… > Pegado** (clic derecho en el icono de la barra de menús). Sin él, la app copia el elemento y lo pegas tú con ⌘V.
-Más detalle en la [guía de uso](docs/uso.md).
+Pulsa **⌥⌘V** en cualquier app para ver el historial; **Enter** o un clic pegan el elemento elegido. Puedes cambiar el atajo en **Ajustes… > General**.
+Más detalle en la [guía de uso](docs/uso.md) y, si algo no va, en [solución de problemas](docs/solucion-de-problemas.md).
 
 ## Compilar desde el código
 
