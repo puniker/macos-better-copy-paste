@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Better Copy Paste · Propuesta C "Comillas en eco"
+     Concepto: unas comillas geométricas (lo copiado, una cita) que se repiten hacia atrás
+     como una pila: las delanteras en amarillo son lo que pegas, los ecos grises son el historial.
+     Paleta oscura grafito con acento: fondo #2E343D -> #1C2026 (degradado sutil),
+     ecos #5E6876 y #3D4450, acento amarillo #FFD23F, borde interior #454D59.
+     Rejilla macOS Big Sur+: lienzo 1024, cuerpo 824x824 en (100,100), radio 185. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="0" y1="100" x2="0" y2="924">
+      <stop offset="0" stop-color="#2E343D"/>
+      <stop offset="1" stop-color="#1C2026"/>
+    </linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" ry="185" fill="url(#bg)"/>
+  <!-- Borde interior sutil para que el squircle no se funda sobre fondos oscuros -->
+  <rect x="104" y="104" width="816" height="816" rx="181" ry="181" fill="none" stroke="#454D59" stroke-width="8"/>
+  <!-- Eco 2 (más antiguo) -->
+  <path d="M 558 366 C 558 470 510 546 436 578 L 414 546 C 456 522 486 488 486 438 A 72 72 0 0 1 414 366 A 72 72 0 0 1 558 366 Z M 758 366 C 758 470 710 546 636 578 L 614 546 C 656 522 686 488 686 438 A 72 72 0 0 1 614 366 A 72 72 0 0 1 758 366 Z" fill="#3D4450"/>
+  <!-- Eco 1 (con hueco recortado sobre el anterior) -->
+  <path d="M 488 436 C 488 540 440 616 366 648 L 344 616 C 386 592 416 558 416 508 A 72 72 0 0 1 344 436 A 72 72 0 0 1 488 436 Z M 688 436 C 688 540 640 616 566 648 L 544 616 C 586 592 616 558 616 508 A 72 72 0 0 1 544 436 A 72 72 0 0 1 688 436 Z" fill="url(#bg)" stroke="url(#bg)" stroke-width="28" stroke-linejoin="round"/>
+  <path d="M 488 436 C 488 540 440 616 366 648 L 344 616 C 386 592 416 558 416 508 A 72 72 0 0 1 344 436 A 72 72 0 0 1 488 436 Z M 688 436 C 688 540 640 616 566 648 L 544 616 C 586 592 616 558 616 508 A 72 72 0 0 1 544 436 A 72 72 0 0 1 688 436 Z" fill="#5E6876"/>
+  <!-- Comillas delanteras: lo que se pega -->
+  <path d="M 418 506 C 418 610 370 686 296 718 L 274 686 C 316 662 346 628 346 578 A 72 72 0 0 1 274 506 A 72 72 0 0 1 418 506 Z M 618 506 C 618 610 570 686 496 718 L 474 686 C 516 662 546 628 546 578 A 72 72 0 0 1 474 506 A 72 72 0 0 1 618 506 Z" fill="url(#bg)" stroke="url(#bg)" stroke-width="28" stroke-linejoin="round"/>
+  <path d="M 418 506 C 418 610 370 686 296 718 L 274 686 C 316 662 346 628 346 578 A 72 72 0 0 1 274 506 A 72 72 0 0 1 418 506 Z M 618 506 C 618 610 570 686 496 718 L 474 686 C 516 662 546 628 546 578 A 72 72 0 0 1 474 506 A 72 72 0 0 1 618 506 Z" fill="#FFD23F"/>
+</svg>
