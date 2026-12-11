@@ -1,0 +1,106 @@
+name: BetterCopyPaste
+
+options:
+  deploymentTarget:
+    macOS: "13.0"
+  developmentLanguage: en
+  createIntermediateGroups: true
+  groupSortPosition: top
+
+packages:
+  KeyboardShortcuts:
+    url: https://github.com/sindresorhus/KeyboardShortcuts
+    from: 2.4.0
+
+settings:
+  base:
+    MACOSX_DEPLOYMENT_TARGET: "13.0"
+    SWIFT_VERSION: "5.0"
+    # Ad-hoc signing ("Sign to Run Locally"), no team required.
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGN_STYLE: Manual
+    DEVELOPMENT_TEAM: ""
+    ENABLE_HARDENED_RUNTIME: YES
+  configs:
+    # Release is universal (arm64 + x86_64, from $(ARCHS_STANDARD)); Debug builds only the
+    # active architecture. Build Release with -destination 'generic/platform=macOS': a
+    # concrete destination ('platform=macOS') narrows the build to the host architecture.
+    Release:
+      ONLY_ACTIVE_ARCH: NO
+
+targets:
+  BetterCopyPaste:
+    type: application
+    platform: macOS
+    # Matches PRODUCT_NAME so the product reference and scheme point at "Better Copy Paste.app".
+    # Target, scheme and Swift module stay "BetterCopyPaste" (PRODUCT_MODULE_NAME below).
+    productName: Better Copy Paste
+    sources:
+      - path: BetterCopyPaste
+    dependencies:
+      - sdk: libsqlite3.tbd
+      - package: KeyboardShortcuts
+    settings:
+      base:
+        PRODUCT_NAME: Better Copy Paste
+        PRODUCT_MODULE_NAME: BetterCopyPaste
+        PRODUCT_BUNDLE_IDENTIFIER: com.puniker.bettercopypaste
+        MARKETING_VERSION: 0.1.0
+        CURRENT_PROJECT_VERSION: 1
+        INFOPLIST_FILE: BetterCopyPaste/App/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: BetterCopyPaste/App/BetterCopyPaste.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        COMBINE_HIDPI_IMAGES: YES
+        # Extract `String(localized:)` and SwiftUI literals for the string catalog.
+        SWIFT_EMIT_LOC_STRINGS: YES
+        LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+      configs:
+        # Xcode silently drops Hardened Runtime for ad-hoc Debug builds. Force it so Debug
+        # behaves like Release, and allow the ad-hoc signed debug dylib and the hosted test
+        # bundle to load (ad-hoc binaries have no Team ID, so library validation rejects them).
+        # Release keeps the clean entitlements file.
+        Debug:
+          OTHER_CODE_SIGN_FLAGS: --options=runtime
+          CODE_SIGN_ENTITLEMENTS: BetterCopyPaste/App/BetterCopyPaste-Debug.entitlements
+        # Keep Release free of the debugger entitlement (get-task-allow) Xcode injects by default.
+        Release:
+          CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
+          ONLY_ACTIVE_ARCH: NO
+
+  BetterCopyPasteTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: BetterCopyPasteTests
+    dependencies:
+      - target: BetterCopyPaste
+    settings:
+      base:
+        PRODUCT_NAME: BetterCopyPasteTests
+        PRODUCT_BUNDLE_IDENTIFIER: com.puniker.bettercopypasteTests
+        # XCTest in current SDKs is built for macOS 14; the app itself still targets 13.0.
+        MACOSX_DEPLOYMENT_TARGET: "14.0"
+        GENERATE_INFOPLIST_FILE: YES
+        # The app name has spaces; Xcode quotes TEST_HOST/BUNDLE_LOADER itself.
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Better Copy Paste.app/Contents/MacOS/Better Copy Paste
+        BUNDLE_LOADER: $(TEST_HOST)
+
+schemes:
+  BetterCopyPaste:
+    build:
+      targets:
+        BetterCopyPaste: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - BetterCopyPasteTests
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release
