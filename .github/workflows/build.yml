@@ -1,0 +1,99 @@
+name: Build y tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  PROJECT: BetterCopyPaste.xcodeproj
+  SCHEME: BetterCopyPaste
+  DERIVED_DATA: build
+
+jobs:
+  build:
+    name: Build y tests (macOS 15, Xcode 16)
+    runs-on: macos-15
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Seleccionar la versión de Xcode 16 más reciente
+        run: |
+          set -euo pipefail
+          # Solo versiones estables (Xcode_16.x.app / Xcode_16.x.y.app), sin betas ni RC.
+          XCODE_APP=$(
+            for app in /Applications/Xcode_16*.app; do
+              if [[ "${app}" =~ /Xcode_16(\.[0-9]+)*\.app$ ]]; then echo "${app}"; fi
+            done | sort -t. -k2,2n -k3,3n | tail -n 1
+          )
+          if [ -z "${XCODE_APP}" ]; then
+            echo "::error::No hay ninguna versión estable de Xcode 16 en este runner"
+            ls -d /Applications/Xcode*.app || true
+            exit 1
+          fi
+          echo "Usando ${XCODE_APP}"
+          sudo xcode-select -s "${XCODE_APP}/Contents/Developer"
+          xcodebuild -version
+          swift --version
+
+      - name: Instalar XcodeGen 2.49.0
+        # Versión fijada y verificada por SHA-256 (ver .github/actions/install-xcodegen).
+        uses: ./.github/actions/install-xcodegen
+
+      - name: Regenerar el proyecto y comprobar que el .xcodeproj versionado está al día
+        run: |
+          set -euo pipefail
+          xcodegen generate
+          if ! git diff --exit-code -- "${PROJECT}" \
+             || [ -n "$(git status --porcelain -- "${PROJECT}")" ]; then
+            echo "::error::El ${PROJECT} versionado no coincide con project.yml. Ejecuta 'xcodegen generate' y haz commit del resultado."
+            git status --porcelain -- "${PROJECT}"
+            exit 1
+          fi
+
+      - name: Caché de paquetes SPM
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.DERIVED_DATA }}/SourcePackages
+          key: spm-${{ runner.os }}-${{ hashFiles('**/Package.resolved') }}
+          restore-keys: |
+            spm-${{ runner.os }}-
+
+      - name: Build
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project "${PROJECT}" \
+            -scheme "${SCHEME}" \
+            -configuration Debug \
+            -destination 'platform=macOS' \
+            -derivedDataPath "${DERIVED_DATA}" \
+            CODE_SIGNING_ALLOWED=NO \
+            clean build
+
+      - name: Tests
+        # Firma ad-hoc ("-"): no requiere identidad ni certificados en el runner
+        # y permite cargar el bundle de tests en la app anfitriona.
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project "${PROJECT}" \
+            -scheme "${SCHEME}" \
+            -configuration Debug \
+            -destination 'platform=macOS' \
+            -derivedDataPath "${DERIVED_DATA}" \
+            CODE_SIGN_IDENTITY=- \
+            CODE_SIGNING_REQUIRED=NO \
+            DEVELOPMENT_TEAM= \
+            test

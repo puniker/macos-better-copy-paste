@@ -1,0 +1,14 @@
+# Actualizaciones automáticas de dependencias.
+# Solo GitHub Actions: Dependabot no gestiona de forma fiable los paquetes Swift de un proyecto
+# Xcode (el Package.resolved vive dentro de BetterCopyPaste.xcodeproj y no hay Package.swift).
+# La dependencia KeyboardShortcuts se actualiza a mano en project.yml.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+    labels:
+      - dependencies

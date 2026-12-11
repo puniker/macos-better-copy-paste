@@ -1,0 +1,176 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+      - "[0-9]+.[0-9]+.[0-9]+"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  PROJECT: BetterCopyPaste.xcodeproj
+  SCHEME: BetterCopyPaste
+  DERIVED_DATA: build
+  # Nombre del .app (PRODUCT_NAME, con espacios: usar siempre entre comillas).
+  APP_NAME: Better Copy Paste
+  # Slug sin espacios de los ficheros publicados (dist/<slug>-<versión>.dmg y .sha256).
+  DMG_SLUG: better-copy-paste
+  # Sección "Primera apertura: Gatekeeper" del README.
+  GATEKEEPER_URL: https://github.com/puniker/macos-better-copy-paste#gatekeeper-la-app-no-est%C3%A1-notarizada
+
+jobs:
+  release:
+    name: Publicar la release (macOS 15, Xcode 16)
+    runs-on: macos-15
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Seleccionar la versión de Xcode 16 más reciente
+        run: |
+          set -euo pipefail
+          # Solo versiones estables (Xcode_16.x.app / Xcode_16.x.y.app), sin betas ni RC.
+          XCODE_APP=$(
+            for app in /Applications/Xcode_16*.app; do
+              if [[ "${app}" =~ /Xcode_16(\.[0-9]+)*\.app$ ]]; then echo "${app}"; fi
+            done | sort -t. -k2,2n -k3,3n | tail -n 1
+          )
+          if [ -z "${XCODE_APP}" ]; then
+            echo "::error::No hay ninguna versión estable de Xcode 16 en este runner"
+            ls -d /Applications/Xcode*.app || true
+            exit 1
+          fi
+          echo "Usando ${XCODE_APP}"
+          sudo xcode-select -s "${XCODE_APP}/Contents/Developer"
+          xcodebuild -version
+          swift --version
+
+      - name: Instalar XcodeGen 2.49.0
+        # Versión fijada y verificada por SHA-256 (ver .github/actions/install-xcodegen).
+        uses: ./.github/actions/install-xcodegen
+
+      - name: Regenerar el proyecto y comprobar que el .xcodeproj versionado está al día
+        run: |
+          set -euo pipefail
+          xcodegen generate
+          if ! git diff --exit-code -- "${PROJECT}" \
+             || [ -n "$(git status --porcelain -- "${PROJECT}")" ]; then
+            echo "::error::El ${PROJECT} versionado no coincide con project.yml. Ejecuta 'xcodegen generate' y haz commit del resultado."
+            git status --porcelain -- "${PROJECT}"
+            exit 1
+          fi
+
+      - name: Comprobar que la release no existe todavía
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            echo "::error::La release ${GITHUB_REF_NAME} ya existe. Bórrala a mano si quieres volver a publicarla; este workflow no la sobrescribe."
+            exit 1
+          fi
+
+      - name: Tests
+        # Firma ad-hoc ("-"): no requiere identidad ni certificados en el runner
+        # y permite cargar el bundle de tests en la app anfitriona.
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project "${PROJECT}" \
+            -scheme "${SCHEME}" \
+            -configuration Debug \
+            -destination 'platform=macOS' \
+            -derivedDataPath "${DERIVED_DATA}" \
+            CODE_SIGN_IDENTITY=- \
+            CODE_SIGNING_REQUIRED=NO \
+            DEVELOPMENT_TEAM= \
+            test
+
+      - name: Compilar en Release y crear el DMG
+        run: |
+          set -euo pipefail
+          scripts/make-dmg.sh
+
+      - name: Comprobar que la versión coincide con la tag
+        id: version
+        run: |
+          set -euo pipefail
+          tag_version="${GITHUB_REF_NAME#v}"
+          app_plist="${DERIVED_DATA}/Build/Products/Release/${APP_NAME}.app/Contents/Info.plist"
+          app_version="$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "${app_plist}")"
+          if [ "${tag_version}" != "${app_version}" ]; then
+            echo "::error::La tag ${GITHUB_REF_NAME} (${tag_version}) no coincide con CFBundleShortVersionString (${app_version}). Revisa MARKETING_VERSION en project.yml."
+            exit 1
+          fi
+          for file in "dist/${DMG_SLUG}-${app_version}.dmg" "dist/${DMG_SLUG}-${app_version}.dmg.sha256"; do
+            if [ ! -f "${file}" ]; then
+              echo "::error::Falta ${file}"
+              exit 1
+            fi
+          done
+          echo "version=${app_version}" >> "${GITHUB_OUTPUT}"
+
+      - name: Preparar las notas de la release
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          notes="${RUNNER_TEMP}/release-notes.md"
+          body="${RUNNER_TEMP}/changelog-section.md"
+          : > "${body}"
+          if [ -f CHANGELOG.md ]; then
+            # Sección "## [<versión>]" (con o sin " - fecha") hasta el siguiente "## [".
+            # Comparación literal de cadenas: los puntos de la versión no son comodines.
+            # Se omiten las definiciones de enlaces del final ("[0.1.0]: https://...").
+            awk -v header="## [${VERSION}]" '
+              index($0, "## [") == 1 {
+                if (found) { exit }
+                if (substr($0, 1, length(header)) == header) {
+                  rest = substr($0, length(header) + 1)
+                  if (rest == "" || substr(rest, 1, 1) == " ") { found = 1; next }
+                }
+              }
+              found && $0 !~ /^\[[^]]+\]: / { print }
+            ' CHANGELOG.md > "${body}"
+          fi
+          {
+            if grep -q '[^[:space:]]' "${body}"; then
+              cat "${body}"
+            else
+              echo "Release ${VERSION} de ${APP_NAME}."
+            fi
+            echo
+            echo "---"
+            echo
+            echo "**Aviso:** la app no está notarizada por Apple, así que la primera vez que la abras macOS mostrará un aviso de Gatekeeper. Cómo abrirla: ${GATEKEEPER_URL}"
+            echo
+            echo "Para verificar la descarga, con los dos ficheros en la misma carpeta:"
+            echo
+            echo '```sh'
+            echo "shasum -a 256 -c ${DMG_SLUG}-${VERSION}.dmg.sha256"
+            echo '```'
+          } > "${notes}"
+          cat "${notes}"
+
+      - name: Publicar la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          gh release create "${GITHUB_REF_NAME}" \
+            "dist/${DMG_SLUG}-${VERSION}.dmg" \
+            "dist/${DMG_SLUG}-${VERSION}.dmg.sha256" \
+            --title "${APP_NAME} ${VERSION}" \
+            --notes-file "${RUNNER_TEMP}/release-notes.md" \
+            --verify-tag

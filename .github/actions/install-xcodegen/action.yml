@@ -1,0 +1,49 @@
+name: Instalar XcodeGen
+description: >-
+  Descarga una versión fijada de XcodeGen del release oficial, comprueba su SHA-256 y añade el
+  binario al PATH. Compartido por build.yml y release.yml.
+
+inputs:
+  version:
+    description: Versión de XcodeGen (tag del release).
+    required: false
+    default: "2.49.0"
+  sha256:
+    description: SHA-256 esperado de xcodegen.zip para esa versión.
+    required: false
+    # https://github.com/yonaskolb/XcodeGen/releases/download/2.49.0/xcodegen.zip
+    # (coincide con el digest que publica GitHub para ese asset).
+    default: "ae5598b33a19ad1e23e775d6648f97375c3529c970905f489358a21055b65e53"
+
+runs:
+  using: composite
+  steps:
+    - name: Descargar, verificar e instalar XcodeGen
+      shell: bash
+      env:
+        XCODEGEN_VERSION: ${{ inputs.version }}
+        XCODEGEN_SHA256: ${{ inputs.sha256 }}
+      run: |
+        set -euo pipefail
+        dest="${RUNNER_TEMP}/xcodegen-${XCODEGEN_VERSION}"
+        rm -rf "${dest}"
+        mkdir -p "${dest}"
+        url="https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
+        echo "Descargando ${url}"
+        curl --fail --silent --show-error --location --retry 3 --output "${dest}/xcodegen.zip" "${url}"
+        echo "${XCODEGEN_SHA256}  ${dest}/xcodegen.zip" | shasum -a 256 -c -
+        # El zip contiene xcodegen/bin/xcodegen y xcodegen/share/xcodegen (presets que el
+        # binario busca en ../share relativo a sí mismo).
+        ditto -x -k "${dest}/xcodegen.zip" "${dest}"
+        binary="${dest}/xcodegen/bin/xcodegen"
+        if [ ! -x "${binary}" ]; then
+          echo "::error::El zip de XcodeGen no contiene xcodegen/bin/xcodegen"
+          exit 1
+        fi
+        installed="$("${binary}" --version)"
+        echo "${installed}"
+        if [[ "${installed}" != *"${XCODEGEN_VERSION}"* ]]; then
+          echo "::error::Se esperaba XcodeGen ${XCODEGEN_VERSION} y se obtuvo: ${installed}"
+          exit 1
+        fi
+        echo "${dest}/xcodegen/bin" >> "${GITHUB_PATH}"
