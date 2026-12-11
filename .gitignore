@@ -1,0 +1,55 @@
+# --- macOS ---
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+
+# --- Xcode: salida de compilación ---
+# Usamos `-derivedDataPath build` en los comandos canónicos.
+build/
+DerivedData/
+*.xcarchive
+*.xcresult
+*.ipa
+*.dSYM
+*.dSYM.zip
+
+# --- Xcode: estado de usuario ---
+# El .xcodeproj generado por XcodeGen SÍ se versiona; solo se ignora el estado local.
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+*.xccheckout
+*.mode1v3
+*.mode2v3
+*.perspectivev3
+*.pbxuser
+!default.pbxuser
+!default.mode1v3
+!default.mode2v3
+!default.perspectivev3
+timeline.xctimeline
+playground.xcworkspace
+
+# Package.resolved del proyecto SÍ se versiona:
+# BetterCopyPaste.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+# (no añadir reglas que lo ignoren)
+
+# --- Swift Package Manager ---
+.build/
+.swiftpm/
+Packages/
+
+# --- Distribución ---
+dist/
+*.dmg
+*.zip
+*.pkg
+
+# --- Editores y herramientas ---
+.vscode/
+.idea/
+*.swp
+*~
